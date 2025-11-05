@@ -125,20 +125,6 @@ impl ThemeBaseConfig {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]#[serde(rename_all = "kebab-case", default)]pub struct ColorThemeConfig {
-    #[serde(skip)]
-    pub path: PathBuf,
-    pub name: String,
-    pub high_contrast: Option<bool>,
-    pub base: ThemeBaseConfig,
-    pub syntax: BTreeMap<String, String>,
-    pub ui: BTreeMap<String, String>,
-    /// 背景配置
-    pub background: Option<ThemeBackgroundConfig>,
-    /// 区域级颜色配置
-    pub regions: Option<ThemeRegionColors>,
-}
-
 /// 主题背景类型
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
 pub enum ThemeBackgroundType {
@@ -179,6 +165,22 @@ pub struct ThemeRegionColors {
     pub dialog: BTreeMap<String, String>,
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct ColorThemeConfig {
+    #[serde(skip)]
+    pub path: PathBuf,
+    pub name: String,
+    pub high_contrast: Option<bool>,
+    pub base: ThemeBaseConfig,
+    pub syntax: BTreeMap<String, String>,
+    pub ui: BTreeMap<String, String>,
+    /// 背景配置
+    pub background: Option<ThemeBackgroundConfig>,
+    /// 区域级颜色配置
+    pub regions: Option<ThemeRegionColors>,
+}
+
 impl ColorThemeConfig {
     fn resolve_color(
         colors: &BTreeMap<String, String>,
@@ -203,6 +205,20 @@ impl ColorThemeConfig {
                 (name.to_string(), color)
             })
             .collect()
+    }
+
+    fn resolve_single_color(
+        value: &str,
+        base: &ThemeBaseColor,
+        default: Option<&HashMap<String, Color>>,
+    ) -> Color {
+        if let Some(stripped) = value.strip_prefix('$') {
+            base.get(stripped)
+        } else {
+            Color::from_str(value).ok()
+        }
+        .or_else(|| default.and_then(|d| d.get(value).cloned()))
+        .unwrap_or(Color::from_rgb8(0, 0, 0))
     }
 
     pub(super) fn resolve_ui_color(
@@ -252,20 +268,6 @@ impl ColorThemeConfig {
         }
         
         ui_colors
-    }
-    
-    fn resolve_single_color(
-        value: &str,
-        base: &ThemeBaseColor,
-        default: Option<&HashMap<String, Color>>,
-    ) -> Color {
-        if let Some(stripped) = value.strip_prefix('$') {
-            base.get(stripped)
-        } else {
-            Color::from_str(value).ok()
-        }
-        .or_else(|| default.and_then(|d| d.get(value).cloned()))
-        .unwrap_or(Color::from_rgb8(0, 0, 0))
     }
 
     pub(super) fn resolve_syntax_color(

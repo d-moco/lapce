@@ -885,10 +885,29 @@ fn color_section_list(
                             exec_after(Duration::from_millis(500), move |token| {
                                 if let Some(timer) = timer.try_get_untracked() {
                                     if timer == token {
-                                        let value =
-                                            buffer.with_untracked(|b| b.to_string());
+                                        let value = buffer.with_untracked(|b| b.to_string());
 
-                                        let config = config.get_untracked();
+                                        // 实时更新主题配置
+                                        let mut config = config.get_untracked().clone();
+                                        match kind.as_str() {
+                                            "base" => {
+                                                config.color_theme.base.0.insert(field.clone(), value.clone());
+                                            },
+                                            "ui" => {
+                                                config.color_theme.ui.insert(field.clone(), value.clone());
+                                            },
+                                            "syntax" => {
+                                                config.color_theme.syntax.insert(field.clone(), value.clone());
+                                            },
+                                            _ => {},
+                                        }
+                                        // 重新解析颜色
+                                        config.resolve_colors(None);
+                                        // 更新配置
+                                        common.config.set(Arc::new(config));
+
+                                        // 保存设置到文件
+                                        let config = common.config.get_untracked();
                                         let default = match kind.as_str() {
                                             "base" => config
                                                 .default_color_theme()
