@@ -125,9 +125,7 @@ impl ThemeBaseConfig {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize, Default)]
-#[serde(rename_all = "kebab-case", default)]
-pub struct ColorThemeConfig {
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]#[serde(rename_all = "kebab-case", default)]pub struct ColorThemeConfig {
     #[serde(skip)]
     pub path: PathBuf,
     pub name: String,
@@ -135,6 +133,50 @@ pub struct ColorThemeConfig {
     pub base: ThemeBaseConfig,
     pub syntax: BTreeMap<String, String>,
     pub ui: BTreeMap<String, String>,
+    /// 背景配置
+    pub background: Option<ThemeBackgroundConfig>,
+    /// 区域级颜色配置
+    pub regions: Option<ThemeRegionColors>,
+}
+
+/// 主题背景类型
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+pub enum ThemeBackgroundType {
+    #[default]
+    #[serde(rename = "solid")]
+    Solid,
+    #[serde(rename = "image")]
+    Image,
+}
+
+/// 主题背景配置
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+pub struct ThemeBackgroundConfig {
+    /// 背景类型
+    pub r#type: ThemeBackgroundType,
+    /// 背景颜色（纯色背景时使用）
+    pub color: Option<String>,
+    /// 背景图片路径（图片背景时使用）
+    pub image_path: Option<String>,
+    /// 图片透明度
+    pub opacity: Option<f32>,
+}
+
+/// 区域级颜色配置
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct ThemeRegionColors {
+    /// 编辑器区域
+    pub editor: BTreeMap<String, String>,
+    /// 面板区域
+    pub panel: BTreeMap<String, String>,
+    /// 侧边栏区域
+    pub sidebar: BTreeMap<String, String>,
+    /// 状态栏区域
+    pub statusbar: BTreeMap<String, String>,
+    /// 标题栏区域
+    pub titlebar: BTreeMap<String, String>,
+    /// 对话框区域
+    pub dialog: BTreeMap<String, String>,
 }
 
 impl ColorThemeConfig {
@@ -168,7 +210,62 @@ impl ColorThemeConfig {
         base: &ThemeBaseColor,
         default: Option<&HashMap<String, Color>>,
     ) -> HashMap<String, Color> {
-        Self::resolve_color(&self.ui, base, default)
+        let mut ui_colors = Self::resolve_color(&self.ui, base, default);
+        
+        // 应用区域级颜色配置
+        if let Some(regions) = &self.regions {
+            // 合并编辑器区域颜色
+            for (key, value) in &regions.editor {
+                let full_key = format!("editor.{}", key);
+                ui_colors.insert(full_key, Self::resolve_single_color(value, base, default));
+            }
+            
+            // 合并面板区域颜色
+            for (key, value) in &regions.panel {
+                let full_key = format!("panel.{}", key);
+                ui_colors.insert(full_key, Self::resolve_single_color(value, base, default));
+            }
+            
+            // 合并侧边栏区域颜色
+            for (key, value) in &regions.sidebar {
+                let full_key = format!("sidebar.{}", key);
+                ui_colors.insert(full_key, Self::resolve_single_color(value, base, default));
+            }
+            
+            // 合并状态栏区域颜色
+            for (key, value) in &regions.statusbar {
+                let full_key = format!("statusbar.{}", key);
+                ui_colors.insert(full_key, Self::resolve_single_color(value, base, default));
+            }
+            
+            // 合并标题栏区域颜色
+            for (key, value) in &regions.titlebar {
+                let full_key = format!("titlebar.{}", key);
+                ui_colors.insert(full_key, Self::resolve_single_color(value, base, default));
+            }
+            
+            // 合并对话框区域颜色
+            for (key, value) in &regions.dialog {
+                let full_key = format!("dialog.{}", key);
+                ui_colors.insert(full_key, Self::resolve_single_color(value, base, default));
+            }
+        }
+        
+        ui_colors
+    }
+    
+    fn resolve_single_color(
+        value: &str,
+        base: &ThemeBaseColor,
+        default: Option<&HashMap<String, Color>>,
+    ) -> Color {
+        if let Some(stripped) = value.strip_prefix('$') {
+            base.get(stripped)
+        } else {
+            Color::from_str(value).ok()
+        }
+        .or_else(|| default.and_then(|d| d.get(value).cloned()))
+        .unwrap_or(Color::from_rgb8(0, 0, 0))
     }
 
     pub(super) fn resolve_syntax_color(

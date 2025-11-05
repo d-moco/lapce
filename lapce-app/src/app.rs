@@ -66,6 +66,7 @@ use notify::Watcher;
 use serde::{Deserialize, Serialize};
 use tracing_subscriber::{filter::Targets, reload::Handle};
 
+use crate::theme_manager::ThemeManager;
 use crate::{
     about, alert,
     code_action::CodeActionStatus,
@@ -170,6 +171,8 @@ pub struct AppData {
     pub config: RwSignal<Arc<LapceConfig>>,
     /// Paths to extra plugins to load
     pub plugin_paths: Arc<Vec<PathBuf>>,
+    /// Theme manager for handling theme switching and customization
+    pub theme_manager: RwSignal<ThemeManager>,
 }
 
 impl AppData {
