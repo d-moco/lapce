@@ -68,6 +68,7 @@ use tracing_subscriber::{filter::Targets, reload::Handle};
 
 use crate::{
     about, alert,
+    theme_manager::ThemeManager,
     code_action::CodeActionStatus,
     command::{
         CommandKind, InternalCommand, LapceCommand, LapceWorkbenchCommand,
@@ -170,6 +171,8 @@ pub struct AppData {
     pub config: RwSignal<Arc<LapceConfig>>,
     /// Paths to extra plugins to load
     pub plugin_paths: Arc<Vec<PathBuf>>,
+    /// Theme manager for handling theme switching and customization
+    pub theme_manager: RwSignal<ThemeManager>,
 }
 
 impl AppData {
@@ -3874,6 +3877,7 @@ pub fn launch() {
         tracing_handle: reload_handle,
         config,
         plugin_paths,
+        theme_manager: scope.create_rw_signal(ThemeManager::new()),
     };
 
     let app = app_data.create_windows(db.clone(), cli.paths);
