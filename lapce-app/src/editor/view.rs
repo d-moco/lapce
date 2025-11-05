@@ -721,11 +721,26 @@ impl EditorView {
         config: Arc<LapceConfig>,
     ) {
         const BAR_WIDTH: f64 = 10.0;
+        const MINIMAP_WIDTH: f64 = 50.0;
 
         if is_local {
             return;
         }
 
+        // Draw minimap background
+        let minimap_rect = Rect::ZERO
+            .with_size(Size::new(MINIMAP_WIDTH, viewport.height()))
+            .with_origin(Point::new(
+                viewport.x0 + viewport.width() - MINIMAP_WIDTH,
+                viewport.y0,
+            ));
+        cx.fill(
+            &minimap_rect,
+            config.color(LapceColor::EDITOR_BACKGROUND),
+            0.0,
+        );
+
+        // Draw scroll bar
         cx.fill(
             &Rect::ZERO
                 .with_size(Size::new(1.0, viewport.height()))
@@ -754,6 +769,7 @@ impl EditorView {
             (total_len * line_height) as f64
         };
 
+        // Draw changes colors
         let colors = changes_colors_all(&config, &self.editor.editor, changes);
         for (y, height, _, color) in colors {
             let y = y / content_height * total_height;
@@ -767,6 +783,59 @@ impl EditorView {
                 ),
             );
             cx.fill(&rect, color, 0.0);
+        }
+
+        // Draw minimap
+        self.paint_minimap(cx, viewport, content_height, doc, &config);
+    }
+
+    fn paint_minimap(
+        &self,
+        cx: &mut PaintCx,
+        viewport: Rect,
+        content_height: f64,
+        doc: &Doc,
+        config: &Arc<LapceConfig>,
+    ) {
+        const MINIMAP_WIDTH: f64 = 50.0;
+        const BAR_WIDTH: f64 = 10.0;
+
+        let minimap_width = MINIMAP_WIDTH - BAR_WIDTH;
+        let minimap_x = viewport.x0 + viewport.width() - MINIMAP_WIDTH;
+        let minimap_height = viewport.height();
+        let content_per_pixel = content_height / minimap_height;
+
+        // Get all lines from the document
+        let lines = doc.buffer.with_untracked(|b| {
+            (0..b.len_lines()).map(|line| b.line_content(line)).collect::<Vec<String>>()
+        });
+
+        let line_count = lines.len() as f64;
+        let minimap_line_height = minimap_height / line_count;
+        let minimap_line_height = minimap_line_height.max(0.5);
+
+        // Set up text attributes for minimap
+        let font_family = config.editor.font_family();
+        let font_size = 4.0;
+        let attrs = Attrs::new()
+            .family(font_family)
+            .size(font_size)
+            .color(config.color(LapceColor::EDITOR_FOREGROUND));
+
+        // Draw each line in the minimap
+        for (line_idx, line) in lines.iter().enumerate() {
+            let line_y = (line_idx as f64 / line_count) * content_height;
+            let line_y = (line_y / content_per_pixel) + viewport.y0;
+            let line_rect = Rect::ZERO.with_size(Size::new(minimap_width, minimap_line_height)).with_origin(
+                Point::new(minimap_x, line_y),
+            );
+
+            // Draw line text
+            cx.draw_text(
+                line,
+                line_rect.origin() + (2.0, 0.0),
+                &attrs,
+            );
         }
     }
 
