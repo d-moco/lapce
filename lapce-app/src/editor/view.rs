@@ -251,6 +251,71 @@ pub fn editor_view(
                 set_ime_cursor_area(pos, Size::new(800.0, 600.0));
             }
         }
+    }
+
+    fn paint_minimap(&self, cx: &mut PaintCx, viewport: Rect) {
+        let config = self.editor.common.config.get_untracked();
+        let minimap_font_size = config.editor.code_glance_font_size as f64;
+        let line_height = config.editor.line_height() as f64;
+        let minimap_width = 100.0;
+        let minimap_height = viewport.height();
+        let minimap_x = viewport.x0 + viewport.width() - minimap_width - 20.0;
+        let minimap_y = viewport.y0;
+        
+        // Only render minimap if it's enabled
+        if !config.editor.code_glance {
+            return;
+        }
+        
+        // Draw minimap background
+        let minimap_rect = Rect::new(minimap_x, minimap_y, minimap_x + minimap_width, minimap_y + minimap_height);
+        cx.fill(&minimap_rect, config.color(LapceColor::EDITOR_BACKGROUND), 0.0);
+        cx.stroke(&minimap_rect, config.color(LapceColor::LAPCE_BORDER), &Stroke::new(1.0));
+        
+        let doc = self.editor.doc();
+        let total_lines = doc.buffer.with_untracked(|buffer| buffer.last_line() + 1);
+        let content_height = (total_lines * line_height) as f64;
+        
+        // Calculate scaling factor for minimap
+        let scale = minimap_height / content_height.max(minimap_height);
+        
+        // Render text content
+        let mut y_offset = 0.0;
+        for line in 0..total_lines {
+            let text_layout = self.editor.editor.text_layout(line);
+            let line_height = (text_layout.line_count() * config.editor.line_height()) as f64;
+            
+            // Only render if line is within minimap bounds
+            if y_offset + line_height * scale > 0.0 && y_offset < minimap_height {
+                cx.save();
+                cx.scale(scale, scale);
+                
+                let x = minimap_x / scale;
+                let y = (minimap_y + y_offset) / scale;
+                
+                // Draw text
+                cx.draw_text(&text_layout.text, Point::new(x, y));
+                
+                cx.restore();
+            }
+            
+            y_offset += line_height * scale;
+        }
+        
+        // Calculate and draw viewport highlight
+        let visible_start_line = self.editor.editor.top_line();
+        let visible_end_line = self.editor.editor.bottom_line();
+        let visible_height = (visible_end_line - visible_start_line + 1) * line_height;
+        let visible_y = (visible_start_line * line_height) as f64 * scale;
+        
+        let highlight_rect = Rect::new(
+            minimap_x,
+            minimap_y + visible_y,
+            minimap_x + minimap_width,
+            minimap_y + visible_y + visible_height * scale
+        );
+        
+        cx.fill(&highlight_rect, Color::rgba(255, 255, 255, 50), 0.0);
     });
 
     let doc = e_data.doc_signal();
@@ -287,6 +352,70 @@ pub fn editor_view(
             ed3.receive_char(text);
         }
         EventPropagation::Stop
+    })
+    // Minimap mouse events
+    .on_event(EventListener::MouseDown, move |event| {
+        if !is_active.get_untracked() {
+            return EventPropagation::Continue;
+        }
+
+        if let Event::MouseDown(MouseEvent { pos, .. }) = event {
+            let config = config.get_untracked();
+            if !config.editor.code_glance {
+                return EventPropagation::Continue;
+            }
+            
+            let viewport = viewport.get_untracked();
+            let minimap_width = 100.0;
+            let minimap_x = viewport.x0 + viewport.width() - minimap_width - 20.0;
+            
+            // Check if mouse is in minimap area
+            if pos.x >= minimap_x && pos.x <= minimap_x + minimap_width {
+                let doc = doc.get_untracked();
+                let total_lines = doc.buffer.with_untracked(|buffer| buffer.last_line() + 1);
+                let line_height = config.editor.line_height() as f64;
+                let content_height = (total_lines * line_height) as f64;
+                let minimap_height = viewport.height();
+                let scale = minimap_height / content_height.max(minimap_height);
+                
+                // Calculate which line was clicked
+                let relative_y = pos.y - viewport.y0;
+                let line = (relative_y / scale / line_height).floor() as usize;
+                let line = line.min(total_lines - 1);
+                
+                // Scroll to the clicked line
+                ed3.scroll_to_line(line, true);
+                
+                return EventPropagation::Stop;
+            }
+        }
+        EventPropagation::Continue
+    })
+    .on_event(EventListener::MouseWheel, move |event| {
+        if !is_active.get_untracked() {
+            return EventPropagation::Continue;
+        }
+
+        if let Event::MouseWheel(MouseWheelEvent { pos, delta, .. }) = event {
+            let config = config.get_untracked();
+            if !config.editor.code_glance {
+                return EventPropagation::Continue;
+            }
+            
+            let viewport = viewport.get_untracked();
+            let minimap_width = 100.0;
+            let minimap_x = viewport.x0 + viewport.width() - minimap_width - 20.0;
+            
+            // Check if mouse is in minimap area
+            if pos.x >= minimap_x && pos.x <= minimap_x + minimap_width {
+                // Handle vertical scroll in minimap
+                let delta_y = delta.y as f64;
+                ed3.scroll_by_lines(delta_y as i32);
+                
+                return EventPropagation::Stop;
+            }
+        }
+        EventPropagation::Continue
     })
     .class(EditorViewClass)
     .style(move |s| editor_style(config, doc, s))
@@ -999,6 +1128,9 @@ impl EditorView {
                     bracket_line_cols.into_iter().flatten(),
                 );
             }
+            
+            // Paint minimap
+            self.paint_minimap(cx, viewport);
 
             if config.editor.highlight_scope_lines {
                 if let Some([start_line_col, end_line_col]) = bracket_line_cols {

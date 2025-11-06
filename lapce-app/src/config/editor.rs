@@ -66,6 +66,9 @@ pub struct EditorConfig {
     font_size: usize,
     #[field_names(desc = "Set the font size in the code glance")]
     pub code_glance_font_size: usize,
+    #[field_names(desc = "Enable code glance (minimap)")]
+    #[serde(default = "default_code_glance")]
+    pub code_glance: bool,
     #[field_names(
         desc = "Set the editor line height. If less than 5.0, line height will be a multiple of the font size."
     )]
@@ -244,6 +247,10 @@ pub struct EditorConfig {
         desc = "Glob patterns for excluding files and folders (in file explorer)"
     )]
     pub files_exclude: String,
+}
+
+fn default_code_glance() -> bool {
+    true
 }
 
 impl EditorConfig {
