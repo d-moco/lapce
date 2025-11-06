@@ -790,6 +790,37 @@ impl WindowTabData {
                     });
                 }
             }
+            CompareFiles => {
+                if !self.workspace.kind.is_remote() {
+                    let internal_command = self.common.internal_command;
+                    let options = FileDialogOptions::new().title("Choose first file to compare");
+                    open_file(options, move |file1| {
+                        if let Some(mut file1) = file1 {
+                            let path1 = if let Some(path) = file1.path.pop() {
+                                path
+                            } else {
+                                tracing::error!("No path");
+                                return;
+                            };
+                            let options = FileDialogOptions::new().title("Choose second file to compare");
+                            open_file(options, move |file2| {
+                                if let Some(mut file2) = file2 {
+                                    let path2 = if let Some(path) = file2.path.pop() {
+                                        path
+                                    } else {
+                                        tracing::error!("No path");
+                                        return;
+                                    };
+                                    internal_command.send(InternalCommand::OpenDiffFiles {
+                                        left_path: path1,
+                                        right_path: path2,
+                                    });
+                                }
+                            });
+                        }
+                    });
+                }
+            }
             NewFile => {
                 self.main_split.new_file();
             }
